@@ -39,6 +39,7 @@ bin/rails db:migrate                      # then check db/schema.rb diff is only
 bin/ci                                    # rspec, swagger freshness, rubocop, bundler-audit, brakeman
 bin/check_swagger_current                 # fails if swagger.yaml is stale
 bin/api_docs                              # regenerate swagger if stale, serve app; UI at :3000/api-docs/index.html
+NAME=svc SCOPES=a:read bin/rails api_clients:create   # service credentials: also api_keys:issue|list|revoke, api_clients:disable
 ```
 
 ## Definition of done (every change, no exceptions)
@@ -62,6 +63,10 @@ bin/api_docs                              # regenerate swagger if stale, serve a
 ## Architecture & code conventions
 
 - **Every client-facing endpoint is versioned.** Routes live under `/api/v<N>/...`. Only operational endpoints (`/up`, `/health`) are unversioned, see conventions. Controllers in `app/controllers/api/v1/`.
+- **Every endpoint requires authentication unless explicitly stated otherwise** (secure by default, see
+  "Authentication & authorization" in `docs/api_conventions.md`). Public endpoints are exceptions: ask first, opt out explicitly
+  (`skip_before_action :authenticate!`, `security: []` in the spec) and list them in `RouteInventory::PUBLIC_API_PATHS`.
+- Every action calls `authorize` (Pundit, deny by default; `verify_authorized` fails loudly if forgotten).
 - Controllers stay thin: authenticate, authorize, parse params, call a model/service, render.
   Business logic goes in models or `app/services/` (plain Ruby objects, one public `call`).
 - Serialization is explicit (no `render json: record`), see `docs/api_conventions.md`.
@@ -135,8 +140,13 @@ simplest consistent option, state it in your response, and add it to that docume
 - No migrations yet, so `db/schema.rb` does not exist. It appears with the first migration
   (shown to and confirmed by the user, see above); `post-create.sh` and CI handle its absence.
 - `bin/api_contract_check` (oasdiff, see `docs/api_conventions.md`) is not implemented yet.
-- Open decisions: serializer approach, auth scheme, pagination, error format (see conventions doc).
+- Open decisions: serializer approach, pagination, error format (see conventions doc).
+- Auth: services authenticate with revocable API keys, authorization via Pundit (see conventions). An OAuth2
+  client-credentials token endpoint may be added later alongside keys; not decided yet.
 - Swagger UI/spec is mounted at `/api-docs` outside production only. Production exposure is undecided.
 - Session continuity across devcontainer rebuilds: `/session-stash [name]` before, `/session-pop` after, then
   `claude --continue` (stored in gitignored `tmp/claude-session-stash/`, login not included).
+- Open decision: external/third-party skills (and plugins/MCP servers). Whether to allow them at all, and how to vet them
+  first (scan for prompt injection/phishing, downloads, `curl | sh`, code execution, credential access; pin versions,
+  review before enabling). Until decided, do not install external skills.
 - Hook self-tests: `.claude/hooks/guard_db_test.sh`, `.claude/hooks/guard_sensitive_test.sh`.

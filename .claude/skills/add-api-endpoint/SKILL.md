@@ -14,9 +14,15 @@ Task: $ARGUMENTS
 - If the request touches an existing operation, check its `x-lifecycle` in `swagger/v1/swagger.yaml`.
   **`live` or `deprecated` -> breaking changes are forbidden**: only additive changes, otherwise propose a new version.
 
+## 1b. Auth
+Endpoints are **authenticated by default** (API key of an `ApiClient`, see "Authentication & authorization" in the conventions).
+`authenticate!` and `verify_authorized` are inherited from `ApplicationController`: you add a policy, not authentication.
+Decide the **scope** the endpoint needs (`<resource>:read` / `<resource>:write`) and put it in the plan.
+
 ## 2. Propose, then wait
 Reply with a short plan and get agreement before coding (skip only for a trivial, convention-covered change):
-verb + path, version, auth, request params/body, success and error responses (status + body), lifecycle (`draft`),
+verb + path, version, **auth** (default: authenticated, name the scope/policy that may call it; *public* only with an explicit
+reason and the user's agreement), request params/body, success and error responses (status + body), lifecycle (`draft`),
 and whether a **migration** is needed (that is a separate step: write it, show it, wait for confirmation, see CLAUDE.md).
 - Path: `/api/v<N>/<plural_snake_case_resource>`; versioned always. The only exception is *operational*
   endpoints (health/readiness), which live at the root and are listed under "Operational endpoints" in the conventions.
@@ -24,7 +30,11 @@ and whether a **migration** is needed (that is a separate step: write it, show i
 
 ## 3. Spec first (rswag request spec)
 File: `spec/requests/api/v1/<resource>_spec.rb` (operational: `spec/requests/<name>_spec.rb`). Document **every** status the
-endpoint can return, including 401/403/404/422 where applicable, and mark new operations as draft:
+endpoint can return, including **401 (always, for authenticated operations)** and 403/404/422 where applicable, and mark new
+operations as draft. The global `security: [bearerAuth]` applies automatically, so an authenticated spec sends
+`let(:Authorization) { auth_header_for(create(:api_client, scopes: %w[widgets:read])) }` (helper in `spec/support/authentication_helpers.rb`)
+and includes a 401 example with `let(:Authorization) { nil }`, plus a 403 example (client without the scope) wherever the policy can deny.
+A public operation sets `operation: { "x-lifecycle": "draft", security: [] }`.
 
 ```ruby
 require "swagger_helper"
@@ -39,12 +49,21 @@ RSpec.describe "Widgets", type: :request do
 
       response "200", "widget found" do
         schema type: :object, required: %w[id name], properties: { id: { type: :string }, name: { type: :string } }
+        let(:Authorization) { auth_header_for(create(:api_client, scopes: %w[widgets:read])) }
         let(:id) { create(:widget).id }
+        run_test!
+      end
+
+      response "401", "missing or invalid token" do
+        schema "$ref" => "#/components/schemas/error"
+        let(:id) { "any" }
+        let(:Authorization) { nil }
         run_test!
       end
 
       response "404", "not found" do
         schema "$ref" => "#/components/schemas/error"
+        let(:Authorization) { auth_header_for(create(:api_client, scopes: %w[widgets:read])) }
         let(:id) { "missing" }
         run_test!
       end
@@ -56,7 +75,8 @@ Note: `tags`, `produces`, `description` are methods inside the block; only `oper
 
 ## 4. Implement
 - Route in `config/routes.rb` inside `namespace :api { namespace :v1 { ... } }`.
-- Controller in `app/controllers/api/v1/`, thin: authenticate, authorize, strong params (never `permit!`), call a model or
+- Controller in `app/controllers/api/v1/`, thin: authenticate (inherited, **never** `skip_before_action :authenticate!` without the
+  user's explicit agreement; a public route also goes into `RouteInventory::PUBLIC_API_PATHS`), authorize (`authorize record` with a policy in `app/policies/` inheriting `ApplicationPolicy`, which denies by default; add a policy spec), strong params (never `permit!`), call a model or
   `app/services/` object (`call`), render explicitly (no `render json: record`). Errors go through the shared error shape.
 - DB constraints and indexes belong in migrations, not only validations. Add unit specs for services/models.
 
@@ -69,7 +89,7 @@ If you introduced or changed a convention (naming, error body, pagination, auth,
 `docs/api_conventions.md` in the same change and add a line to its changelog.
 
 ## 7. Gates (run them, report real results)
-`bundle exec rspec` · `bundle exec rubocop` · `bin/brakeman -q --no-pager` · `bin/check_swagger_current`
+`bundle exec rspec` (includes `authentication_guard_spec`: it must stay green without widening its allowlists) · `bundle exec rubocop` · `bin/brakeman -q --no-pager` · `bin/check_swagger_current`
 (plus `bin/api_contract_check` once it exists). Fix failures; do not silence cops or Brakeman warnings to get green.
 
 ## 8. Report

@@ -20,6 +20,9 @@ gem "bootsnap", require: false
 gem "redis", "~> 5.0"
 gem "sidekiq", "~> 8.0"
 
+# Authorization policies (deny-by-default via verify_authorized)
+gem "pundit", "~> 2.5"
+
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 # gem "rack-cors"
 

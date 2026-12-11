@@ -8,7 +8,7 @@ Add a short "why" so later changes can be judged against the reason.
 - **Decided:** every endpoint is versioned in the path: `/api/v1/...`. Breaking changes → new version, never in place.
 - **Decided:** *operational* endpoints are the only exception to versioning. They serve infrastructure (load balancers,
   orchestrators, monitoring), not API consumers, and live at the root, unversioned: `GET /health`. They are documented in
-  OpenAPI under the tag `Operational`, take no authentication and never expose internals. Anything a client
+  OpenAPI under the tag `Operational` (with `security: []`), take no authentication and never expose internals. Anything a client
   consumes is versioned, no exception.
 - **Proposed:** plural, lowercase, snake_case resource names: `/api/v1/purchase_orders/:id`.
 - Non-CRUD actions are modelled as sub-resources or member routes (`POST /orders/:id/cancellation`).
@@ -42,20 +42,57 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
 | Rate limited                 | 429    |
 
 ## Errors
-- **Proposed:** one error shape everywhere (consider RFC 9457 `application/problem+json`):
+- **Decided:** one error shape everywhere, rendered via `ErrorRendering#render_error` and documented as
+  `#/components/schemas/error` (RFC 9457 `problem+json` was considered; revisit only with a versioned change):
   ```json
   { "error": { "code": "validation_failed", "message": "Name can't be blank",
                "details": [{ "field": "name", "message": "can't be blank" }] } }
   ```
 - `code` is a stable machine-readable string; `message` is for humans and may change.
 - Never leak stack traces or internal class names. Rescue centrally in `ApplicationController`.
+- **Proposed:** ids are strings in JSON (`"id": "42"`), so the database key type can change without breaking clients.
 
 ## Pagination, filtering, sorting
 - _Open decision._ Suggested: `?page[number]=1&page[size]=25` (max 100), `?filter[status]=open`,
   `?sort=-created_at`; pagination info in `meta`. Decide when the first list endpoint is built.
 
 ## Authentication & authorization
-- _Open decision._ Record scheme (token / JWT / OAuth), header format, and authorization library here.
+- **Decided: secure by default.** Every endpoint requires authentication unless explicitly stated otherwise.
+  Why: a forgotten check must fail closed, not open. Enforced in three places:
+  1. `ApplicationController` authenticates every action (`authenticate!`); a public action must opt out with an
+     explicit `skip_before_action :authenticate!` and a comment saying why.
+  2. OpenAPI declares a global `security: [bearerAuth]` (`spec/swagger_helper.rb`). A public operation says
+     `security: []` in its rswag spec, so openness is visible in the docs and in the diff.
+  3. `spec/requests/authentication_guard_spec.rb` requests every `/api/...` route without a token and expects 401,
+     and fails on any unversioned route not listed in `RouteInventory::OPERATIONAL_PATHS`.
+- **Decided:** public client-facing endpoints are exceptions: they need a written reason in the PR and are listed
+  in `RouteInventory::PUBLIC_API_PATHS`. Operational endpoints (`/up`, `/health`) are public by definition.
+- **Decided:** credentials travel only in the `Authorization: Bearer <token>` header, never in query strings or
+  bodies of regular endpoints. Token params are in `filter_parameters`.
+- **Decided:** 401 = missing or invalid credentials; 403 = authenticated but not allowed; 404 may be used instead of
+  403 when the caller must not learn that the resource exists. Every authenticated operation documents 401, and 403
+  where a policy can deny.
+- **Decided:** no multi-tenancy for now. Authorization is per resource and role; tenant scoping can be added later
+  through policy scopes without changing controllers.
+- **Decided: callers are services, authenticated with revocable API keys.** There are no human users and no
+  login. Why: callers are other services; opaque, DB-backed keys can be revoked at any time with immediate effect
+  (no JWT revocation problem) and need no IdP.
+  - `ApiClient` = one calling service (`name`, `scopes`, `disabled_at`). `ApiKey` = a credential of a client
+    (many per client, so keys can be rotated with overlap). Disabling a client rejects all its keys.
+  - Key format: `hdk_` + 32 random bytes (urlsafe base64). Only the SHA-256 digest is stored; the plaintext is shown
+    once at issue time. The `hdk_` prefix makes keys recognisable to secret scanners.
+  - Looked up on every request (`ApiKeys::Authenticate`), so revocation is immediate. `last_used_at` is written at
+    most once per minute per key.
+  - Rejections are indistinguishable to the caller (unknown, revoked, expired, disabled all give the same 401).
+  - Credentials are managed from the backend only, never over HTTP: `bin/rails api_clients:create|disable`,
+    `api_keys:issue|list|revoke` (usage in `lib/tasks/api_credentials.rake`). Rotate = issue a new key, switch the
+    caller over, revoke the old key.
+- **Decided: authorization with Pundit.** The principal (`pundit_user`) is the calling `ApiClient`. Policies live in
+  `app/policies/`, inherit `ApplicationPolicy` (denies everything) and check scopes (`client.scope?("widgets:write")`).
+  Every action must call `authorize` (`after_action :verify_authorized` fails loudly otherwise); `Pundit::NotAuthorizedError`
+  renders 403. Scope naming: `<resource>:<read|write>`.
+- _Open, later:_ an OAuth2 client-credentials token endpoint may be added alongside API keys. Both are bearer tokens, so
+  `authenticate!` would try one strategy chosen by token prefix and resolve to the same `ApiClient`; policies stay unchanged.
 
 ## OpenAPI
 - Source of truth is the rswag request specs in `spec/requests/api/v1/`.
@@ -93,3 +130,5 @@ request params, new response fields (clients must ignore unknown fields).
 - 2026-12-11: initial skeleton.
 - 2026-12-11: versioning decided; lifecycle/contract-stability flow proposed.
 - 2026-12-11: operational endpoints (`/up`, `/health`) are the only unversioned exception.
+- 2026-12-11: secure by default decided (global bearer `security`, `security: []` for public, auth guard spec); token scheme and authorization library still open.
+- 2026-12-11: authentication decided: revocable API keys per service (`ApiClient`/`ApiKey`), managed via rake tasks; authorization decided: Pundit with scope checks; error shape decided; string ids proposed; first endpoint `GET /api/v1/me`.
