@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Regenerates the OpenAPI document if missing/outdated, then serves the app so
+# Swagger UI can be opened at http://localhost:${PORT:-3000}/api-docs/index.html
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+port="${PORT:-3000}"
+spec="swagger/v1/swagger.yaml"
+
+# Stale = missing, or any spec/docs-relevant file is newer than the generated document.
+stale=false
+if [ ! -f "$spec" ]; then
+  stale=true
+elif [ -n "$(find spec app config/routes.rb -type f -newer "$spec" -print -quit)" ]; then
+  stale=true
+fi
+
+if $stale; then
+  echo "==> $spec missing or outdated, regenerating"
+  RAILS_ENV=test bundle exec rake rswag:specs:swaggerize
+else
+  echo "==> $spec is up to date"
+fi
+
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+  echo "Port $port is already in use. Stop the running server or set PORT." >&2
+  exit 1
+fi
+
+echo "==> Swagger UI: http://localhost:$port/api-docs/index.html"
+# 0.0.0.0 so the devcontainer's forwarded port reaches the server.
+exec bin/rails server -b 0.0.0.0 -p "$port"

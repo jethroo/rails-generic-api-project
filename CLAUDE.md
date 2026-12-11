@@ -38,6 +38,7 @@ bundle exec rake rswag:specs:swaggerize   # regenerate swagger/v1/swagger.yaml
 bin/rails db:migrate                      # then check db/schema.rb diff is only what you intended
 bin/ci                                    # rspec, swagger freshness, rubocop, bundler-audit, brakeman
 bin/check_swagger_current                 # fails if swagger.yaml is stale
+bin/api_docs                              # regenerate swagger if stale, serve app; UI at :3000/api-docs/index.html
 ```
 
 ## Definition of done (every change, no exceptions)
