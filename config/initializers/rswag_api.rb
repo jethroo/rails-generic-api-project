@@ -5,9 +5,13 @@ Rswag::Api.configure do |c|
   # that it's configured to generate files in the same folder
   c.openapi_root = Rails.root.to_s + "/swagger"
 
-  # Inject a lambda function to alter the returned Swagger prior to serialization
-  # The function will have access to the rack env for the current request
-  # For example, you could leverage this to dynamically assign the "host" property
-  #
-  # c.swagger_filter = lambda { |swagger, env| swagger['host'] = env['HTTP_HOST'] }
+  # The committed spec lists an https server placeholder. When the docs are served from
+  # localhost, point "Try it out" at the same origin over plain http instead, so local
+  # testing works without TLS. Other hosts get the committed spec unchanged.
+  c.swagger_filter = lambda do |swagger, env|
+    request = Rack::Request.new(env)
+    if %w[localhost 127.0.0.1 [::1]].include?(request.host)
+      swagger["servers"] = [ { "url" => "http://#{request.host_with_port}" } ]
+    end
+  end
 end

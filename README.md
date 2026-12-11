@@ -37,7 +37,17 @@ bundle exec rspec              # run the specs
 bin/ci                         # everything CI runs: specs, swagger freshness, rubocop, bundler-audit, brakeman
 ```
 
+Inside the devcontainer, start the dev server with the explicit bind address, otherwise it is not reachable
+from the host through the forwarded port:
+
+```bash
+bin/rails server -e development -b 0.0.0.0
+```
+
 API docs are served at `/api-docs` (outside production); the committed spec is `swagger/v1/swagger.yaml`.
+When opened via `localhost`/`127.0.0.1`, the served spec points its server at `http://<that host:port>` so
+"Try it out" works over plain http; on any other host the committed `https://{defaultHost}` server is kept.
+`bin/api_docs` regenerates the spec if stale and starts the server with the right bind address.
 
 ## Working with Claude Code
 
