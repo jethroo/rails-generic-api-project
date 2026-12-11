@@ -17,7 +17,7 @@ gem "tzinfo-data", platforms: %i[ windows jruby ]
 gem "bootsnap", require: false
 
 # Background jobs and cache on Redis (no Solid Queue/Cache/Cable, see CLAUDE.md)
-gem "redis", "~> 5.0"
+gem "redis", "~> 6.1"
 gem "sidekiq", "~> 8.0"
 
 # Authorization policies (deny-by-default via verify_authorized)
