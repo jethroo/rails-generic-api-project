@@ -1,4 +1,6 @@
-# Agent environment: the workspace container plus the services the specs need.
+# Development environment: the workspace container plus Postgres and Redis.
+# RAILS_ENV is deliberately NOT set: commands run in development; rspec switches to test by itself
+# (spec/rails_helper.rb) and scripts that need the test DB pass RAILS_ENV=test explicitly.
 # Versions mirror the project docker-compose.yml (postgres) and CI (redis).
 services:
   app:
@@ -11,7 +13,6 @@ services:
       # PROJECT_DIR comes from .devcontainer/.env, written by initializeCommand.
       - ..:/workspaces/${PROJECT_DIR:?run via the devcontainer so initializeCommand writes .devcontainer/.env}:cached
     environment:
-      RAILS_ENV: test
       REDIS_URL: redis://redis:6379/0
       DB_HOST: postgres
       DB_USERNAME: postgres

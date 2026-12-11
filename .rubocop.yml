@@ -13,6 +13,12 @@ RSpec/EmptyExampleGroup:
   Exclude:
     - spec/requests/**/*_spec.rb
 
+# rswag derives the Authorization header from the global bearer security scheme and reads it from a
+# `let(:Authorization)` of exactly that name. Allow only that one name.
+RSpec/VariableName:
+  AllowedPatterns:
+    - '\AAuthorization\z'
+
 RSpec/ExampleLength:
   Max: 20
 

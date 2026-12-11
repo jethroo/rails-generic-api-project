@@ -2,7 +2,7 @@ require "swagger_helper"
 
 RSpec.describe "Health check", type: :request do
   path "/health" do
-    get "Readiness check (database and Redis)", operation: { "x-lifecycle": "draft" } do
+    get "Readiness check (database and Redis)", operation: { "x-lifecycle": "draft", security: [] } do
       tags "Operational"
       description "Unversioned operational endpoint. Returns 200 when all dependencies respond, 503 otherwise. " \
                   "No authentication; no details about failures are exposed."

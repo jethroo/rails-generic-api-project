@@ -22,8 +22,35 @@ RSpec.configure do |config|
         version: 'v1'
       },
       paths: {},
+      # Secure by default: every operation requires a bearer token unless it declares `security: []`
+      # (public operations, e.g. the operational endpoints). See docs/api_conventions.md.
+      security: [ { bearerAuth: [] } ],
       components: {
+        securitySchemes: {
+          bearerAuth: { type: :http, scheme: :bearer }
+        },
         schemas: {
+          error: {
+            type: :object,
+            required: %w[error],
+            properties: {
+              error: {
+                type: :object,
+                required: %w[code message],
+                properties: {
+                  code: { type: :string, description: 'Stable machine-readable error code' },
+                  message: { type: :string, description: 'Human-readable, may change' },
+                  details: {
+                    type: :array,
+                    items: {
+                      type: :object,
+                      properties: { field: { type: :string }, message: { type: :string } }
+                    }
+                  }
+                }
+              }
+            }
+          },
           health: {
             type: :object,
             required: %w[status checks],

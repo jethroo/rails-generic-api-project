@@ -17,6 +17,7 @@ rbenv install --skip-existing "$(cat .ruby-version)"
 rbenv rehash
 
 bundle install
-bundle exec rails db:create RAILS_ENV=test
+# In the development environment these act on both the development and the test database.
+bundle exec rails db:create
 # schema.rb only exists once the first migration has been run
-if [ -f db/schema.rb ]; then bundle exec rails db:schema:load RAILS_ENV=test; fi
+if [ -f db/schema.rb ]; then bundle exec rails db:schema:load; fi

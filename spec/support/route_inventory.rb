@@ -1,0 +1,27 @@
+# Lists the application's own routes (engine mounts such as rswag have no verb and are skipped).
+module RouteInventory
+  # Unversioned operational endpoints, see "Operational endpoints" in docs/api_conventions.md.
+  OPERATIONAL_PATHS = %w[/up /health].freeze
+  # Public client-facing routes under /api/v<N>/. Empty on purpose: add only with a written reason.
+  PUBLIC_API_PATHS = [].freeze
+
+  Route = Struct.new(:verb, :spec_path, :path)
+
+  def self.all
+    Rails.application.routes.routes.filter_map do |route|
+      verb = route.verb.to_s.downcase.presence
+      next unless verb
+
+      spec_path = route.path.spec.to_s.sub("(.:format)", "")
+      Route.new(verb, spec_path, spec_path.gsub(/:\w+/, "1"))
+    end
+  end
+
+  def self.api
+    all.select { |route| route.path.start_with?("/api/") }
+  end
+
+  def self.other
+    all.reject { |route| route.path.start_with?("/api/") }
+  end
+end

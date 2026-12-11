@@ -4,10 +4,45 @@ info:
   title: Rails Generic API v1
   version: v1
 paths:
+  "/api/v1/me":
+    get:
+      summary: Shows the calling service
+      x-lifecycle: draft
+      tags:
+      - Me
+      description: Returns the identity and scopes the presented credential resolves
+        to.
+      responses:
+        '200':
+          description: identity of the calling service
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                - name
+                - scopes
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  scopes:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          description: missing or invalid token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
   "/health":
     get:
       summary: Readiness check (database and Redis)
       x-lifecycle: draft
+      security: []
       tags:
       - Operational
       description: Unversioned operational endpoint. Returns 200 when all dependencies
@@ -25,8 +60,40 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/health"
+security:
+- bearerAuth: []
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
   schemas:
+    error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code
+            message:
+              type: string
+              description: Human-readable, may change
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
     health:
       type: object
       required:
