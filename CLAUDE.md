@@ -4,8 +4,6 @@ Rails 8 API-only application. This file is the entry point for both Claude and h
 it says how we work here. Details live in `docs/` and are linked below. Keep this file short;
 if a section grows, move it to `docs/` and link it.
 
-> **Status:** the Rails app is not generated yet (see "Bootstrap"). Remove this note once it is.
-
 ## Stack (decided)
 
 | Concern         | Choice                                                                 |
@@ -38,7 +36,8 @@ bundle exec brakeman -q --no-pager        # security static analysis
 bundle exec bundler-audit check --update  # vulnerable gems
 bundle exec rake rswag:specs:swaggerize   # regenerate swagger/v1/swagger.yaml
 bin/rails db:migrate                      # then check db/schema.rb diff is only what you intended
-bin/ci                                    # everything above, in CI order (once configured)
+bin/ci                                    # rspec, swagger freshness, rubocop, bundler-audit, brakeman
+bin/check_swagger_current                 # fails if swagger.yaml is stale
 ```
 
 ## Definition of done (every change, no exceptions)
@@ -87,6 +86,19 @@ bin/ci                                    # everything above, in CI order (once 
 - After migrating, review the `db/schema.rb` diff and report that it contains only the intended change.
 - Never edit a migration that has already been merged to main; add a new one.
 
+## Sensitive files
+
+Keys, `.env*`, `config/secrets.yml` and local settings must never reach git. Layers:
+- `.gitignore` has generic patterns (`*.key`, `*.pem`, `.env.*`, ...), so `git add .` skips them.
+- `bin/check_sensitive_files [--fix]` finds sensitive files that are untracked-but-not-ignored (`--fix` appends
+  them to `.gitignore`) or already tracked/staged. Extend its `sensitive` regex when a new kind of secret appears.
+- Git `pre-commit` hook (`.githooks/`, enabled by `bin/install_git_hooks` / `bin/setup`) blocks commits that stage them.
+  Hooks are per clone: run `bin/install_git_hooks` after cloning.
+- Claude hook (`.claude/hooks/guard_sensitive.sh`): after tool use it auto-ignores new sensitive files and tells you;
+  it blocks `git add/commit/stash` while a sensitive file is tracked or staged. If it fires, tell the user, never
+  force-add (`git add -f`) and never bypass with `--no-verify`.
+- If a secret was ever committed or pushed: stop, tell the user, it must be rotated (removing it from history is not enough).
+
 ## Testing conventions (RSpec)
 
 - Primary test type is the **request spec** in `spec/requests/api/v1/`; these double as the OpenAPI source.
@@ -118,22 +130,13 @@ simplest consistent option, state it in your response, and add it to that docume
   a new endpoint (route, controller, serializer, request spec with rswag, docs, conventions).
   Until it exists, follow the definition of done above by hand.
 
-## Bootstrap (one-time, then delete this section)
+## Known issues / TODO
 
-The app has not been generated. Intended command, run in the repo root:
-
-```bash
-rails new . --api --database=postgresql --skip-test --skip-kamal --skip-thruster \
-  --skip-solid --skip-docker --skip-action-mailer --skip-action-mailbox --skip-action-text \
-  --skip-active-storage --skip-action-cable --skip-jbuilder
-```
-
-Then: add `sidekiq`, `redis`, `rspec-rails`, `factory_bot_rails`, `rswag`, `rubocop-rspec`,
-`bundler-audit`, `webmock`, `brakeman` (dev/test groups as appropriate); run `rails g rspec:install`
-and `rails g rswag:install`; configure `config.active_job.queue_adapter = :sidekiq` and the Redis cache
-store; make `config/database.yml` read the `DB_*` env vars for every environment; add CI running the
-commands above. Adjust the `--skip-*` flags to what the product actually needs.
-
-Known devcontainer mismatch: `.devcontainer/post-create.sh` was copied from another project. It
-expects a Vault-rendered `database.yml`, `config/secrets.yml` and a `tailwindcss:build` step. Drop
-the tailwind step (API only) and the secrets file once the app exists.
+- No migrations yet, so `db/schema.rb` does not exist. It appears with the first migration
+  (shown to and confirmed by the user, see above); `post-create.sh` and CI handle its absence.
+- `bin/api_contract_check` (oasdiff, see `docs/api_conventions.md`) is not implemented yet.
+- Open decisions: serializer approach, auth scheme, pagination, error format (see conventions doc).
+- Swagger UI/spec is mounted at `/api-docs` outside production only. Production exposure is undecided.
+- Session continuity across devcontainer rebuilds: `/session-stash [name]` before, `/session-pop` after, then
+  `claude --continue` (stored in gitignored `tmp/claude-session-stash/`, login not included).
+- Hook self-tests: `.claude/hooks/guard_db_test.sh`, `.claude/hooks/guard_sensitive_test.sh`.

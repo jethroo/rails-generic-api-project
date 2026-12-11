@@ -11,15 +11,17 @@ Opening the folder in a devcontainer client builds everything automatically and
 writes `.devcontainer/.env` for you (its `initializeCommand` stores the project
 folder name as `PROJECT_DIR`, which the compose file uses for the workspace mount;
 the file is gitignored). When you call Docker Compose by hand, create that file
-first:
+first.
+
+Add `--no-cache` to force a full rebuild. To start everything (app, postgres,
+redis) by hand:
 
 ```bash
 echo "PROJECT_DIR=$(basename "$PWD")" > .devcontainer/.env
 docker compose -f .devcontainer/docker-compose.yml build --progress=plain app
 ```
 
-Add `--no-cache` to force a full rebuild. To start everything (app, postgres,
-redis) by hand:
+Starting the containers:
 
 ```bash
 docker compose -f .devcontainer/docker-compose.yml up -d
@@ -78,7 +80,7 @@ docker compose -f .devcontainer/docker-compose.yml run --rm --no-deps app bash -
 
 ```bash
 node
-ruby 3.3.7 (2025-01-15 revision be31f993d7) [aarch64-linux]
+ruby 3.3.14 [aarch64-linux]
 Rails 8.1.4.1
 10.9.9
 2.1.334 (Claude Code)

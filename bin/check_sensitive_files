@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Finds sensitive files (keys, env files, local secrets) that are, or could accidentally become, part of git.
+#
+#   bin/check_sensitive_files            report: untracked-and-not-ignored + tracked/staged offenders (exit 1 if any)
+#   bin/check_sensitive_files --fix      first append untracked offenders to .gitignore, then report the rest
+#   bin/check_sensitive_files --staged   only look at what is staged (used by the git pre-commit hook)
+#   --quiet                              no output unless something is wrong / was fixed
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+fix=0 staged_only=0 quiet=0
+for a in "$@"; do
+  case "$a" in
+    --fix) fix=1 ;; --staged) staged_only=1 ;; --quiet) quiet=1 ;;
+    *) echo "unknown option $a" >&2; exit 2 ;;
+  esac
+done
+
+sensitive='(^|/)(master\.key|credentials\.json|id_(rsa|dsa|ecdsa|ed25519))$|\.(key|pem|p12|pfx|jks)$|(^|/)\.env(\..+)?$|(^|/)config/secrets\.yml$|(^|/)\.claude/settings\.local\.json$'
+allowed='(^|/)\.env\.(example|sample|template)$|\.pub$'
+
+is_sensitive() { [[ "$1" =~ $sensitive ]] && ! [[ "$1" =~ $allowed ]]; }
+
+problems=0
+
+if [ "$staged_only" = 0 ]; then
+  fixed=()
+  while IFS= read -r f; do
+    [ -n "$f" ] && is_sensitive "$f" || continue
+    if [ "$fix" = 1 ]; then
+      if ! grep -qxF "/$f" .gitignore 2>/dev/null; then
+        grep -q '^# Sensitive files (auto-added by bin/check_sensitive_files)' .gitignore 2>/dev/null \
+          || printf '\n# Sensitive files (auto-added by bin/check_sensitive_files)\n' >> .gitignore
+        echo "/$f" >> .gitignore
+      fi
+      fixed+=("$f")
+    else
+      echo "NOT IGNORED: $f is sensitive and would be added by 'git add .' (run with --fix or add it to .gitignore)" >&2
+      problems=1
+    fi
+  done < <(git ls-files --others --exclude-standard)
+  if [ "${#fixed[@]}" -gt 0 ]; then
+    echo "Added to .gitignore (sensitive, untracked): ${fixed[*]}"
+  fi
+fi
+
+if [ "$staged_only" = 1 ]; then
+  tracked="$(git diff --cached --name-only --diff-filter=ACMR)"
+else
+  tracked="$(git ls-files)"
+fi
+while IFS= read -r f; do
+  [ -n "$f" ] && is_sensitive "$f" || continue
+  echo "TRACKED/STAGED: $f is sensitive. Unstage with: git rm --cached -- '$f'  (and rotate it if it was ever pushed)" >&2
+  problems=1
+done <<<"$tracked"
+
+[ "$problems" = 0 ] && [ "$quiet" = 0 ] && echo "No sensitive files exposed to git."
+exit "$problems"

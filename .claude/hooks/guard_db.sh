@@ -23,7 +23,11 @@ case "$tool" in
     ;;
   Bash)
     cmd="$(jq -r '.tool_input.command // empty' <<<"$input")"
-    if [[ "$cmd" =~ (\>|sed[[:space:]]+-i|tee|[[:space:]]mv|[[:space:]]cp|[[:space:]]rm|git[[:space:]]+(checkout|restore)).*db/(schema\.rb|structure\.sql) ]]; then
+    # Write operation and target must be in the same command segment (no ; & | or newline between),
+    # so commands or heredocs that merely mention the file are not blocked.
+    seg=$'[^;&|\n]*'
+    target='db/(schema\.rb|structure\.sql)'
+    if [[ "$cmd" =~ (\>|sed[[:space:]]+-i|tee|[[:space:]]mv|[[:space:]]cp|[[:space:]]rm|git[[:space:]]+(checkout|restore))${seg}${target} ]]; then
       deny "Do not modify db/schema.rb or db/structure.sql directly; it only changes via migrations."
     fi
     if [[ "$cmd" =~ db:(migrate|rollback|redo|reset|drop|setup|prepare|schema:load|structure:load|seed|environment:set|forward|backward) ]] \

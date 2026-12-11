@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Blocks commits that contain sensitive files (keys, .env, local secrets). Enabled via bin/install_git_hooks.
+exec "$(git rev-parse --show-toplevel)/bin/check_sensitive_files" --staged --quiet

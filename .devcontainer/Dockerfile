@@ -32,7 +32,7 @@ RUN printf '%s\n' \
 USER node
 
 # Default Ruby version (matches the workspace-root .ruby-version).
-ARG RUBY_VERSION=3.3.7
+ARG RUBY_VERSION=3.3.14
 RUN rbenv install ${RUBY_VERSION} \
     && rbenv global ${RUBY_VERSION} \
     && gem install bundler rails --no-document \

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Fails if regenerating the OpenAPI document changes swagger/v1/swagger.yaml.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+RAILS_ENV=test bundle exec rake rswag:specs:swaggerize >/dev/null
+git diff --exit-code -- swagger/ || {
+  echo "swagger/ is out of date. Run: bundle exec rake rswag:specs:swaggerize and commit." >&2
+  exit 1
+}
