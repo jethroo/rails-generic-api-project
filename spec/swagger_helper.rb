@@ -22,6 +22,25 @@ RSpec.configure do |config|
         version: 'v1'
       },
       paths: {},
+      components: {
+        schemas: {
+          health: {
+            type: :object,
+            required: %w[status checks],
+            properties: {
+              status: { type: :string, enum: %w[ok unavailable] },
+              checks: {
+                type: :object,
+                required: %w[database redis],
+                properties: {
+                  database: { type: :string, enum: %w[ok error] },
+                  redis: { type: :string, enum: %w[ok error] }
+                }
+              }
+            }
+          }
+        }
+      },
       servers: [
         {
           url: 'https://{defaultHost}',

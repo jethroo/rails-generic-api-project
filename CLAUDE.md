@@ -60,7 +60,7 @@ bin/check_swagger_current                 # fails if swagger.yaml is stale
 
 ## Architecture & code conventions
 
-- **Every endpoint is versioned, always.** Routes live under `/api/v<N>/...`. Controllers in `app/controllers/api/v1/`.
+- **Every client-facing endpoint is versioned.** Routes live under `/api/v<N>/...`. Only operational endpoints (`/up`, `/health`) are unversioned, see conventions. Controllers in `app/controllers/api/v1/`.
 - Controllers stay thin: authenticate, authorize, parse params, call a model/service, render.
   Business logic goes in models or `app/services/` (plain Ruby objects, one public `call`).
 - Serialization is explicit (no `render json: record`), see `docs/api_conventions.md`.
@@ -126,9 +126,8 @@ simplest consistent option, state it in your response, and add it to that docume
 - Ask before: any migration (always), adding a gem, changing the DB engine/queue/cache choice, editing CI or devcontainer
   files, running destructive DB or git commands, or anything touching credentials.
 - Commits: small, imperative subject, one logical change each. Do not commit unless asked.
-- Planned: a project skill (`.claude/skills/add-api-endpoint/`) that walks through the checklist for
-  a new endpoint (route, controller, serializer, request spec with rswag, docs, conventions).
-  Until it exists, follow the definition of done above by hand.
+- Adding or changing an endpoint: use the `add-api-endpoint` skill (`.claude/skills/add-api-endpoint/`). It walks through
+  plan, rswag spec first, controller, OpenAPI, conventions and gates.
 
 ## Known issues / TODO
 

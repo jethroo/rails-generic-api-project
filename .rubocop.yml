@@ -7,6 +7,12 @@ plugins:
 AllCops:
   NewCops: enable # new cops on gem upgrades are adopted, not silently ignored
 
+# rswag's path/get/response/run_test! DSL defines the examples, which RuboCop cannot see; every request spec would
+# be flagged as empty. Request specs are rswag specs by convention (see CLAUDE.md), so exclude only them.
+RSpec/EmptyExampleGroup:
+  Exclude:
+    - spec/requests/**/*_spec.rb
+
 RSpec/ExampleLength:
   Max: 20
 

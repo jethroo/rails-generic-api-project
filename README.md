@@ -54,8 +54,7 @@ Project commands (skills):
 |------------------|--------------|
 | `/session-stash` | Saves the Claude session into the project folder so it survives a devcontainer rebuild |
 | `/session-pop`   | Restores it afterwards; then run `claude --continue` |
-
-Planned: `/add-api-endpoint`, which walks through route, controller, serializer, rswag spec, docs and conventions.
+| `/add-api-endpoint` | Walks through plan, rswag spec first, route, controller, OpenAPI regeneration, conventions and gates (Claude also uses it on its own when you ask for an endpoint) |
 
 ## Security by design
 
@@ -86,7 +85,7 @@ swagger/v1/               generated OpenAPI document (committed)
 
 ## Status
 
-Scaffold, tooling and guardrails are in place. Not done yet: first migration/model, authentication,
-the `add-api-endpoint` skill, the oasdiff contract check (`bin/api_contract_check`), and agentic
+Scaffold, tooling, guardrails, the `add-api-endpoint` skill and the first (operational) endpoint `GET /health` are in place. Not done yet: first migration/model, authentication,
+the oasdiff contract check (`bin/api_contract_check`), and agentic
 workflows (for example a review or implementation agent running under the same guardrails).
 Open decisions are tracked at the end of `CLAUDE.md` and in `docs/api_conventions.md`.

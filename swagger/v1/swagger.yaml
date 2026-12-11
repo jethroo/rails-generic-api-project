@@ -3,7 +3,57 @@ openapi: 3.0.1
 info:
   title: Rails Generic API v1
   version: v1
-paths: {}
+paths:
+  "/health":
+    get:
+      summary: Readiness check (database and Redis)
+      x-lifecycle: draft
+      tags:
+      - Operational
+      description: Unversioned operational endpoint. Returns 200 when all dependencies
+        respond, 503 otherwise. No authentication; no details about failures are exposed.
+      responses:
+        '200':
+          description: all dependencies are reachable
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/health"
+        '503':
+          description: at least one dependency is unavailable
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/health"
+components:
+  schemas:
+    health:
+      type: object
+      required:
+      - status
+      - checks
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+        checks:
+          type: object
+          required:
+          - database
+          - redis
+          properties:
+            database:
+              type: string
+              enum:
+              - ok
+              - error
+            redis:
+              type: string
+              enum:
+              - ok
+              - error
 servers:
 - url: https://{defaultHost}
   variables:

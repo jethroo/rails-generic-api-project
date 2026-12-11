@@ -6,8 +6,21 @@ Add a short "why" so later changes can be judged against the reason.
 
 ## Versioning & URLs
 - **Decided:** every endpoint is versioned in the path: `/api/v1/...`. Breaking changes → new version, never in place.
+- **Decided:** *operational* endpoints are the only exception to versioning. They serve infrastructure (load balancers,
+  orchestrators, monitoring), not API consumers, and live at the root, unversioned: `GET /health`. They are documented in
+  OpenAPI under the tag `Operational`, take no authentication and never expose internals. Anything a client
+  consumes is versioned, no exception.
 - **Proposed:** plural, lowercase, snake_case resource names: `/api/v1/purchase_orders/:id`.
 - Non-CRUD actions are modelled as sub-resources or member routes (`POST /orders/:id/cancellation`).
+
+## Operational endpoints
+| Endpoint      | Purpose | Response |
+|---------------|---------|----------|
+| `GET /up`     | Liveness: process boots (Rails built-in, no dependencies) | 200 / 500 |
+| `GET /health` | Readiness: probes database and Redis | 200 `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`; 503 with `"status":"unavailable"` and the failing check set to `"error"` |
+
+Failure details are logged, never returned. Responses are `Cache-Control: no-store`. Adding a dependency to the
+readiness check means adding it to `HealthCheck` and to the `health` schema in `spec/swagger_helper.rb`.
 
 ## Format
 - **Proposed:** JSON only; `Content-Type: application/json`. Keys are `snake_case`.
@@ -79,3 +92,4 @@ request params, new response fields (clients must ignore unknown fields).
 ## Changelog of conventions
 - 2026-12-11: initial skeleton.
 - 2026-12-11: versioning decided; lifecycle/contract-stability flow proposed.
+- 2026-12-11: operational endpoints (`/up`, `/health`) are the only unversioned exception.
