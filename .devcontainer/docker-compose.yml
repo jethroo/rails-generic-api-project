@@ -1,0 +1,47 @@
+# Agent environment: the workspace container plus the services the specs need.
+# Versions mirror the project docker-compose.yml (postgres) and CI (redis).
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: claude-isolated-env:local
+    command: sleep infinity
+    volumes:
+      # PROJECT_DIR comes from .devcontainer/.env, written by initializeCommand.
+      - ..:/workspaces/${PROJECT_DIR:?run via the devcontainer so initializeCommand writes .devcontainer/.env}:cached
+    environment:
+      RAILS_ENV: test
+      REDIS_URL: redis://redis:6379/0
+      DB_HOST: postgres
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17.2-alpine3.20
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

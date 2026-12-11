@@ -1,0 +1,22 @@
+{
+  "name": "Claude Isolated Work Environment",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "initializeCommand": "echo PROJECT_DIR=$(basename \"$PWD\") > .devcontainer/.env",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "remoteUser": "node",
+  "postCreateCommand": ".devcontainer/post-create.sh",
+  "remoteEnv": {
+    "RBENV_ROOT": "/home/node/.rbenv",
+    "PATH": "/home/node/.rbenv/bin:/home/node/.rbenv/shims:${containerEnv:PATH}"
+  },
+  "customizations": {
+    "zed": {
+      "settings": {
+        "features": {
+          "copilot": false
+        }
+      }
+    }
+  }
+}
