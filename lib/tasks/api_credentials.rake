@@ -3,12 +3,32 @@
 #   CLIENT=billing [EXPIRES_AT=2027-01-01T00:00:00Z] bin/rails api_keys:issue   # prints the token ONCE
 #   CLIENT=billing bin/rails api_keys:list
 #   ID=42 bin/rails api_keys:revoke
+#   NAME=billing SCOPES=widgets:read bin/rails api_clients:scopes               # replaces the whole list, effective on the next request
+#   bin/rails api_clients:list
 #   NAME=billing bin/rails api_clients:disable                                   # rejects all its keys
 namespace :api_clients do
   desc "Create a client: NAME=... [SCOPES=a,b]"
   task create: :environment do
     client = ApiClient.create!(name: ENV.fetch("NAME"), scopes: ENV.fetch("SCOPES", "").split(",").map(&:strip).compact_blank)
     puts "Created client #{client.name} (id #{client.id}) scopes=#{client.scopes.inspect}"
+    puts "It has no credential yet. Issue a key (shown once): CLIENT=#{client.name} bin/rails api_keys:issue"
+  end
+
+  desc "Replace a client's scopes (empty SCOPES= clears them): NAME=... SCOPES=a,b"
+  task scopes: :environment do
+    client = ApiClient.find_by!(name: ENV.fetch("NAME"))
+    before = client.scopes
+    client.update!(scopes: ENV.fetch("SCOPES").split(",").map(&:strip).compact_blank)
+    puts "#{client.name}: #{before.inspect} -> #{client.scopes.inspect}"
+  end
+
+  desc "List clients with state, scopes and active key count"
+  task list: :environment do
+    ApiClient.order(:id).each do |client|
+      state = client.disabled? ? "disabled" : "active"
+      puts [ client.id, client.name, state, "scopes=#{client.scopes.join(',').presence || '-'}",
+             "active_keys=#{client.api_keys.usable.count}" ].join("\t")
+    end
   end
 
   desc "Disable a client and thereby all its keys: NAME=..."

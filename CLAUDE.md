@@ -22,6 +22,9 @@ for queues, cache and any pub/sub. Revisit only by explicit team decision, then 
 ## Environment
 
 Development runs in the devcontainer (`.devcontainer/`): app + `postgres` + `redis` services.
+Commands run in the **development** environment by default (`RAILS_ENV` is not set); both a development and a test
+database exist. `bundle exec rspec` switches to test by itself; pass `RAILS_ENV=test` explicitly for anything else that must
+use the test DB (the `bin/` scripts already do). `db:*` commands against development need confirmation (see "Migrations & schema").
 Connection settings come from env vars: `DB_HOST`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`.
 Never hardcode hosts or credentials; read them from ENV (`config/database.yml`, initializers).
 Never commit `config/master.key`, `.env*` files or credentials.
