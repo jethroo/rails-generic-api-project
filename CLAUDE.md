@@ -136,6 +136,10 @@ simplest consistent option, state it in your response, and add it to that docume
   fails or you skipped it, say so.
 - Ask before: any migration (always), adding a gem, changing the DB engine/queue/cache choice, editing CI or devcontainer
   files, running destructive DB or git commands, or anything touching credentials.
+- **Check git state first.** Before saying anything about what is committed, uncommitted, pushed or on which branch, before
+  proposing a commit or PR, and before starting work that edits files, look at the live `git status --short --branch`
+  (a `UserPromptSubmit` hook, `.claude/hooks/git_status.sh`, prints it every turn; re-run it yourself after you or the
+  user may have committed). Never repeat an earlier "nothing is committed" without checking: the user commits in between.
 - Commits: small, imperative subject, one logical change each. Do not commit unless asked.
 - Adding or changing an endpoint: use the `add-api-endpoint` skill (`.claude/skills/add-api-endpoint/`). It walks through
   plan, rswag spec first, controller, OpenAPI, conventions and gates.
@@ -154,4 +158,4 @@ simplest consistent option, state it in your response, and add it to that docume
 - Open decision: external/third-party skills (and plugins/MCP servers). Whether to allow them at all, and how to vet them
   first (scan for prompt injection/phishing, downloads, `curl | sh`, code execution, credential access; pin versions,
   review before enabling). Until decided, do not install external skills.
-- Hook self-tests: `.claude/hooks/guard_db_test.sh`, `.claude/hooks/guard_sensitive_test.sh`.
+- Hook self-tests: `.claude/hooks/guard_db_test.sh`, `.claude/hooks/guard_sensitive_test.sh`, `.claude/hooks/git_status_test.sh`.
