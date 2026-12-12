@@ -19,7 +19,9 @@ Add a short "why" so later changes can be judged against the reason.
 | `GET /up`     | Liveness: process boots (Rails built-in, no dependencies) | 200 / 500 |
 | `GET /health` | Readiness: probes database and Redis | 200 `{"status":"ok","checks":{"database":"ok","redis":"ok"}}`; 503 with `"status":"unavailable"` and the failing check set to `"error"` |
 
-Failure details are logged, never returned. Responses are `Cache-Control: no-store`. Adding a dependency to the
+`/health` is rate limited (public tier, below) and its result is cached for 5 seconds (`HealthController::CACHE_TTL`), so
+the dependencies are probed at most once per window however many callers ask; readiness can lag by up to that long.
+`/up` is exempt from rate limiting (no dependencies). Failure details are logged, never returned. Responses are `Cache-Control: no-store`. Adding a dependency to the
 readiness check means adding it to `HealthCheck` and to the `health` schema in `spec/swagger_helper.rb`.
 
 ## Format
@@ -94,6 +96,28 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
 - _Open, later:_ an OAuth2 client-credentials token endpoint may be added alongside API keys. Both are bearer tokens, so
   `authenticate!` would try one strategy chosen by token prefix and resolve to the same `ApiClient`; policies stay unchanged.
 
+## Rate limiting
+- **Decided:** Rails' built-in `rate_limit` (no gem), concern `RateLimiting`, counters in `Rails.cache` (Redis), fixed
+  60-second window. Every limited response is `429` with the standard error (`code: rate_limited`) and
+  `Retry-After: 60`. Why built-in: no new dependency; the real volumetric defence belongs at the edge (LB/WAF/CDN),
+  this is fairness and protection of our dependencies.
+- Three tiers:
+
+  | Tier | Applies to | Key | Limit |
+  |------|-----------|-----|-------|
+  | Public | actions that skip `authenticate!`, via `public_rate_limit` | client IP | 60/min (`PUBLIC_LIMIT`) |
+  | Authenticated | every authenticated request | `ApiClient` id (not key, so rotation does not reset it) | 600/min (`CLIENT_LIMIT`) |
+  | Authentication failures | rejected credentials | client IP | 20/min (`AUTH_FAILURE_LIMIT`) |
+
+  Past the failure limit `authenticate!` answers 429 *before* looking at the credentials, even for a valid key (that is
+  what stops guessing); public endpoints are unaffected.
+- **Decided:** every public route must call `public_rate_limit` (enforced by `authentication_guard_spec`), except the
+  entries in `RouteInventory::RATE_LIMIT_EXEMPT_PATHS`. Every operation documents a `429` response with the shared
+  `Retry-After` header (`#/components/headers/retry_after`).
+- **Decided:** the limiter fails open: if the cache store is unavailable, requests pass (the error handler logs it).
+- The client IP is `request.remote_ip`: behind a proxy/LB, trusted proxies must be configured or all callers share one bucket.
+- _Open, later:_ per-client limit overrides (needs a column on `api_clients`, i.e. a migration).
+
 ## OpenAPI
 - Source of truth is the rswag request specs in `spec/requests/api/v1/`.
 - Output: `swagger/v1/swagger.yaml`, committed. Regenerate with `bundle exec rake rswag:specs:swaggerize`.
@@ -132,3 +156,4 @@ request params, new response fields (clients must ignore unknown fields).
 - 2026-12-11: operational endpoints (`/up`, `/health`) are the only unversioned exception.
 - 2026-12-11: secure by default decided (global bearer `security`, `security: []` for public, auth guard spec); token scheme and authorization library still open.
 - 2026-12-11: authentication decided: revocable API keys per service (`ApiClient`/`ApiKey`), managed via rake tasks; authorization decided: Pundit with scope checks; error shape decided; string ids proposed; first endpoint `GET /api/v1/me`.
+- 2026-12-12: rate limiting decided (three tiers, built-in `rate_limit`, Redis cache store, 429 + `Retry-After`); `/health` result cached for 5s.

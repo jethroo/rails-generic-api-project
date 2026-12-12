@@ -4,6 +4,8 @@ module RouteInventory
   OPERATIONAL_PATHS = %w[/up /health].freeze
   # Public client-facing routes under /api/v<N>/. Empty on purpose: add only with a written reason.
   PUBLIC_API_PATHS = [].freeze
+  # Public routes that are deliberately not rate limited (liveness probe: no dependencies, served by Rails itself).
+  RATE_LIMIT_EXEMPT_PATHS = %w[/up].freeze
 
   Route = Struct.new(:verb, :spec_path, :path)
 
@@ -15,6 +17,11 @@ module RouteInventory
       spec_path = route.path.spec.to_s.sub("(.:format)", "")
       Route.new(verb, spec_path, spec_path.gsub(/:\w+/, "1"))
     end
+  end
+
+  # Routes callable without credentials that must be rate limited.
+  def self.public_paths
+    OPERATIONAL_PATHS + PUBLIC_API_PATHS - RATE_LIMIT_EXEMPT_PATHS
   end
 
   def self.api

@@ -17,4 +17,16 @@ RSpec.describe "Authentication guard", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
   end
+
+  # Public = no authentication, so nothing else limits the caller: every public route must be rate limited.
+  RouteInventory.public_paths.each do |path|
+    it "rate limits public GET #{path} per IP" do
+      RateLimiting::PUBLIC_LIMIT.times { get path }
+      expect(response).not_to have_http_status(:too_many_requests)
+
+      get path
+
+      expect(response).to have_http_status(:too_many_requests)
+    end
+  end
 end

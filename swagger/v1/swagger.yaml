@@ -38,6 +38,16 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error"
+        '429':
+          description: rate limit exceeded (per API client, or too many failed authentications
+            from the IP)
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
   "/health":
     get:
       summary: Readiness check (database and Redis)
@@ -47,6 +57,8 @@ paths:
       - Operational
       description: Unversioned operational endpoint. Returns 200 when all dependencies
         respond, 503 otherwise. No authentication; no details about failures are exposed.
+        The result is cached for 5 seconds and requests are limited to 60 per minute
+        per client IP (429).
       responses:
         '200':
           description: all dependencies are reachable
@@ -60,6 +72,15 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/health"
+        '429':
+          description: rate limit exceeded (60 requests per minute per IP)
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
 security:
 - bearerAuth: []
 components:
@@ -67,6 +88,11 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+  headers:
+    retry_after:
+      description: Seconds to wait before retrying (length of the rate-limit window)
+      schema:
+        type: integer
   schemas:
     error:
       type: object

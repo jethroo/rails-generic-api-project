@@ -29,6 +29,12 @@ RSpec.configure do |config|
         securitySchemes: {
           bearerAuth: { type: :http, scheme: :bearer }
         },
+        headers: {
+          retry_after: {
+            description: 'Seconds to wait before retrying (length of the rate-limit window)',
+            schema: { type: :integer }
+          }
+        },
         schemas: {
           error: {
             type: :object,

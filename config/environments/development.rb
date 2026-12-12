@@ -23,8 +23,12 @@ Rails.application.configure do
     config.action_controller.perform_caching = false
   end
 
-  # Change to :null_store to avoid any caching.
-  config.cache_store = :memory_store
+  # Same store as production: rate limits and the health cache are shared through Redis.
+  config.cache_store = :redis_cache_store, {
+    url: ENV.fetch("REDIS_URL"),
+    # Cache/rate-limit outages must not take requests down: log and carry on (counters fail open).
+    error_handler: ->(method:, returning:, exception:) { Rails.logger.warn("cache #{method} failed: #{exception.class}") }
+  }
 
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log

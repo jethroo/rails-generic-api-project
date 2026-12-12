@@ -17,9 +17,12 @@ module Authentication
   def pundit_user = current_api_client
 
   def authenticate!
+    return render_rate_limited if auth_failures_exceeded?
+
     @current_api_key = ApiKeys::Authenticate.call(bearer_token)
     return if @current_api_key
 
+    record_auth_failure
     response.set_header("WWW-Authenticate", 'Bearer realm="api"')
     render_error(:unauthorized, "unauthorized", "Missing or invalid credentials")
   end

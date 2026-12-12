@@ -40,8 +40,12 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Replace the default in-process memory cache store with a durable alternative.
-  # config.cache_store = :mem_cache_store
+  # Redis is the single backing service for cache and rate limits (see CLAUDE.md).
+  config.cache_store = :redis_cache_store, {
+    url: ENV.fetch("REDIS_URL"),
+    # Cache/rate-limit outages must not take requests down: log and carry on (counters fail open).
+    error_handler: ->(method:, returning:, exception:) { Rails.logger.warn("cache #{method} failed: #{exception.class}") }
+  }
 
   # Replace the default in-process and non-durable queuing backend for Active Job.
   # config.active_job.queue_adapter = :resque

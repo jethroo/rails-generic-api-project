@@ -30,6 +30,22 @@ RSpec.describe "Me", type: :request do
           expect(response.headers["WWW-Authenticate"]).to start_with("Bearer")
         end
       end
+
+      response "429", "rate limit exceeded (per API client, or too many failed authentications from the IP)" do
+        schema "$ref" => "#/components/schemas/error"
+        header "Retry-After", { "$ref" => "#/components/headers/retry_after" }
+
+        let(:client) { create(:api_client) }
+        let(:bearer) { auth_header_for(client) }
+        let(:Authorization) { bearer }
+
+        before { RateLimiting::CLIENT_LIMIT.times { get "/api/v1/me", headers: { "Authorization" => bearer } } }
+
+        run_test! do |response|
+          expect(response.parsed_body.dig("error", "code")).to eq("rate_limited")
+          expect(response.headers["Retry-After"]).to eq("60")
+        end
+      end
     end
   end
 end
