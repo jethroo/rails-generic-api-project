@@ -140,6 +140,11 @@ simplest consistent option, state it in your response, and add it to that docume
   proposing a commit or PR, and before starting work that edits files, look at the live `git status --short --branch`
   (a `UserPromptSubmit` hook, `.claude/hooks/git_status.sh`, prints it every turn; re-run it yourself after you or the
   user may have committed). Never repeat an earlier "nothing is committed" without checking: the user commits in between.
+- **Quality gates run through the `quality-gates` subagent (Haiku)** (`.claude/agents/quality-gates.md`): for the routine
+  "are rspec, rubocop, brakeman, bundler-audit and swagger green?" run, spawn it (`Agent` with `subagent_type:
+  "quality-gates"`, or `model: "haiku"` on a general agent if it is not loaded yet). It only reports. Treat a PASS as
+  true only if its report quotes the numbers; on any FAIL, or if its report is vague, re-run the gate yourself and debug
+  with the raw output. Do not delegate debugging or fixing. (Trial, see the model open decision below.)
 - Commits: small, imperative subject, one logical change each. Do not commit unless asked.
 - Adding or changing an endpoint: use the `add-api-endpoint` skill (`.claude/skills/add-api-endpoint/`). It walks through
   plan, rswag spec first, controller, OpenAPI, conventions and gates.
@@ -158,4 +163,9 @@ simplest consistent option, state it in your response, and add it to that docume
 - Open decision: external/third-party skills (and plugins/MCP servers). Whether to allow them at all, and how to vet them
   first (scan for prompt injection/phishing, downloads, `curl | sh`, code execution, credential access; pin versions,
   review before enabling). Until decided, do not install external skills.
+- Open decision, in trial (started 2026-12-12): which Claude model (and effort) for which task. Trial so far: routine
+  quality gates run on Haiku via the `quality-gates` subagent. Idea for the rest: default model for implementation, the
+  strongest model with high effort for design, migrations, security-relevant code and reviews. To decide after a few real
+  runs: did Haiku's reports stay faithful (no false PASS, verbatim failures), what did it save, and where else it applies
+  (swagger regeneration, summarising failures, simple renames).
 - Hook self-tests: `.claude/hooks/guard_db_test.sh`, `.claude/hooks/guard_sensitive_test.sh`, `.claude/hooks/git_status_test.sh`.
