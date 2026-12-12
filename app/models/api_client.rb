@@ -2,6 +2,7 @@
 # Scopes are the permissions policies check, e.g. "widgets:read".
 class ApiClient < ApplicationRecord
   has_many :api_keys, dependent: :destroy
+  has_many :payments, dependent: :restrict_with_exception
 
   validates :name, presence: true, uniqueness: true
 

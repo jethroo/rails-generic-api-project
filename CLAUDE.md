@@ -145,7 +145,7 @@ simplest consistent option, state it in your response, and add it to that docume
 - No migrations yet, so `db/schema.rb` does not exist. It appears with the first migration
   (shown to and confirmed by the user, see above); `post-create.sh` and CI handle its absence.
 - `bin/api_contract_check` (oasdiff, see `docs/api_conventions.md`) is not implemented yet.
-- Open decisions: serializer approach, pagination, error format (see conventions doc).
+- Open decisions: filtering and sorting of list endpoints (see conventions doc). Serializers, pagination and error format are decided.
 - Auth: services authenticate with revocable API keys, authorization via Pundit (see conventions). An OAuth2
   client-credentials token endpoint may be added later alongside keys; not decided yet.
 - Swagger UI/spec is mounted at `/api-docs` outside production only. Production exposure is undecided.

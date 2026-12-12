@@ -8,6 +8,6 @@ SimpleCov.configure do
 
   # The floor is only enforced for a full-suite run (`bundle exec rspec` without arguments): a single file or
   # example always "drops" coverage. Raise it in the PR that raises coverage; lowering it needs a written reason
-  # in the PR (docs/testing.md). Current values, rounded down: line 98.08, branch 96.15.
-  minimum_coverage line: 98, branch: 96 if ARGV.empty?
+  # in the PR (docs/testing.md). Current values, rounded down: line 99.12, branch 97.14.
+  minimum_coverage line: 99, branch: 97 if ARGV.empty?
 end

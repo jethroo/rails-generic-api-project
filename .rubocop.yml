@@ -13,11 +13,23 @@ RSpec/EmptyExampleGroup:
   Exclude:
     - spec/requests/**/*_spec.rb
 
+# Same reason: rubocop-rspec does not see rswag's `response` groups as example groups, so every `before` inside the
+# different `response` blocks of one operation is flagged (and autocorrect merges them into one, breaking the specs).
+RSpec/ScatteredSetup:
+  Exclude:
+    - spec/requests/**/*_spec.rb
+
 # rswag derives the Authorization header from the global bearer security scheme and reads it from a
 # `let(:Authorization)` of exactly that name. Allow only that one name.
 RSpec/VariableName:
   AllowedPatterns:
     - '\AAuthorization\z'
+    - '\AIdempotency-Key\z' # an HTTP header name, same mechanism
+
+# rswag declares request parameters, bodies and auth as `let`s, so an operation spec legitimately has more than 5.
+RSpec/MultipleMemoizedHelpers:
+  Exclude:
+    - spec/requests/**/*_spec.rb
 
 RSpec/ExampleLength:
   Max: 20

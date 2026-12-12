@@ -46,6 +46,7 @@ RSpec.configure do |config|
                 properties: {
                   code: { type: :string, description: 'Stable machine-readable error code' },
                   message: { type: :string, description: 'Human-readable, may change' },
+                  payment_id: { type: :string, description: 'Set on payment errors once a payment record exists' },
                   details: {
                     type: :array,
                     items: {
@@ -55,6 +56,46 @@ RSpec.configure do |config|
                   }
                 }
               }
+            }
+          },
+          pagination_meta: {
+            type: :object,
+            required: %w[page size total],
+            properties: { page: { type: :integer }, size: { type: :integer }, total: { type: :integer } }
+          },
+          payment_request: {
+            type: :object,
+            required: %w[amount currency payment_method],
+            properties: {
+              amount: { type: :integer, minimum: 1, description: 'Minor units (cents)', example: 2500 },
+              currency: { type: :string, enum: %w[EUR USD GBP] },
+              payment_method: { type: :string, description: 'Opaque provider token; never card data', example: 'tok_visa' },
+              description: { type: :string, maxLength: 255 }
+            }
+          },
+          payment: {
+            type: :object,
+            required: %w[id status amount currency created_at],
+            properties: {
+              id: { type: :string },
+              status: { type: :string, enum: %w[processing succeeded failed] },
+              amount: { type: :integer, description: 'Minor units (cents)' },
+              currency: { type: :string, enum: %w[EUR USD GBP] },
+              description: { type: :string, nullable: true },
+              provider_reference: { type: :string, nullable: true },
+              created_at: { type: :string, format: 'date-time' }
+            }
+          },
+          payment_log: {
+            type: :object,
+            required: %w[id payment_id event attempt detail created_at],
+            properties: {
+              id: { type: :string },
+              payment_id: { type: :string },
+              event: { type: :string, enum: PaymentLog::EVENTS },
+              attempt: { type: :integer },
+              detail: { type: :object, description: 'Provider reference or reason code; never secrets' },
+              created_at: { type: :string, format: 'date-time' }
             }
           },
           health: {

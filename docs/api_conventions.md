@@ -28,13 +28,18 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
 - **Proposed:** JSON only; `Content-Type: application/json`. Keys are `snake_case`.
 - Timestamps ISO 8601 UTC (`2026-12-11T09:00:00Z`). IDs are opaque (treat as strings in docs).
 - No root-key wrapping for single resources; collections are wrapped (`{ "data": [...], "meta": {...} }`).
-- Serializer approach: _open decision_ (plain Ruby serializers vs a gem). Fill in when the first endpoint lands.
+- **Decided: plain Ruby serializers** in `app/serializers/` (`FooSerializer.call(record) -> Hash`), no gem. Why: explicit,
+  no dependency, trivially testable. Ids are strings, timestamps ISO 8601 UTC.
+- **Decided: money is an integer in minor units plus an ISO 4217 `currency`** (`"amount": 2500, "currency": "EUR"`), never a
+  float. Supported currencies are listed per endpoint (payments: `EUR`, `USD`, `GBP`).
 
 ## HTTP status codes
 | Case                         | Status |
 |------------------------------|--------|
 | Read / update ok             | 200    |
 | Created                      | 201 (+ `Location` header) |
+| Payment declined by provider | 402    |
+| Idempotency key in use       | 409 (first request still running) |
 | Deleted / no content         | 204    |
 | Malformed request            | 400    |
 | Unauthenticated              | 401    |
@@ -42,6 +47,7 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
 | Not found                    | 404    |
 | Validation failed            | 422    |
 | Rate limited                 | 429    |
+| Upstream provider failed     | 502    |
 
 ## Errors
 - **Decided:** one error shape everywhere, rendered via `ErrorRendering#render_error` and documented as
@@ -52,11 +58,16 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
   ```
 - `code` is a stable machine-readable string; `message` is for humans and may change.
 - Never leak stack traces or internal class names. Rescue centrally in `ApplicationController`.
+- **Decided:** an error may carry extra machine-readable context next to `code`/`message`, e.g. `payment_id` on payment
+  errors (`render_error(..., payment_id: ...)`). Every `ActiveRecord::RecordNotFound` is a `404 not_found`.
 - **Proposed:** ids are strings in JSON (`"id": "42"`), so the database key type can change without breaking clients.
 
 ## Pagination, filtering, sorting
-- _Open decision._ Suggested: `?page[number]=1&page[size]=25` (max 100), `?filter[status]=open`,
-  `?sort=-created_at`; pagination info in `meta`. Decide when the first list endpoint is built.
+- **Decided: pagination** (concern `Paginatable`): `?page[number]=1&page[size]=25`; size defaults to 25 and is capped at
+  100, a missing or invalid value falls back to the default (no error). Collections are
+  `{ "data": [...], "meta": { "page": 1, "size": 25, "total": 130 } }` and need an explicit, stable `order`
+  (newest first for payments, oldest first for logs, always with `id` as tie-breaker).
+- _Open decision:_ filtering and sorting (`?filter[status]=open`, `?sort=-created_at`). Decide when a list needs them.
 
 ## Authentication & authorization
 - **Decided: secure by default.** Every endpoint requires authentication unless explicitly stated otherwise.
@@ -95,6 +106,41 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
   renders 403. Scope naming: `<resource>:<read|write>`.
 - _Open, later:_ an OAuth2 client-credentials token endpoint may be added alongside API keys. Both are bearer tokens, so
   `authenticate!` would try one strategy chosen by token prefix and resolve to the same `ApiClient`; policies stay unchanged.
+
+## Client-owned resources
+- **Decided:** a resource created by a client belongs to that `ApiClient` (not to the key, so key rotation keeps access).
+  Scopes say what a client may do (`payments:read`, `payments:write`); ownership says which records it may see:
+  - `Policy::Scope#resolve` restricts every query to `api_client_id = client.id`, and controllers load records
+    through `policy_scope(Model)`. The record's own policy also checks ownership (defence in depth).
+  - Order of checks: 401, then 403 (scope), then 404 (not found **or** owned by someone else, so existence is not leaked).
+  - Child records that are read on their own carry `api_client_id` too (denormalised), so every read is one indexed
+    condition. Whoever writes them must set it from the parent's owner.
+- Append-only trails (e.g. `PaymentLog`) are read-only after creation (`readonly?`).
+
+## Idempotency
+- **Decided:** `POST` operations with side effects that must not repeat (payments) take an `Idempotency-Key` header
+  (1-255 characters, chosen by the client, e.g. a UUID). Why: callers retry after timeouts and must not charge twice.
+- Keys are unique **per client** and live **24 hours** from the creation of the payment, then they are released (the
+  payment stays; a request with the key is a new one).
+- Rules (`Payments::Create`):
+  - First request: claims the key (row insert guarded by a unique index, so concurrent requests cannot both proceed),
+    calls the provider, stores the response.
+  - Same key + same parameters after a **success**: the stored response is returned with its original status and body and
+    `Idempotent-Replayed: true`; the provider is not called again.
+  - After a **failure** (decline 402, provider error 502) nothing is cached: the same key and parameters retry the provider.
+  - Same key + different parameters: `422 idempotency_key_reuse`. Same key while the first request still runs: `409
+    request_in_progress`; a claim older than 60 seconds counts as abandoned and is retaken.
+  - A request that fails validation (422) or lacks the header (400 `idempotency_key_invalid`) does not consume the key.
+- "Same parameters" is a SHA-256 over the normalised payload (amount, currency, payment method, description).
+
+## Payments (mock provider)
+- `POST /api/v1/payments` (`payments:write`), `GET /api/v1/payments`, `GET /api/v1/payments/:id`,
+  `GET /api/v1/payments/:payment_id/logs` (`payments:read`). All `draft`.
+- The provider is `PaymentProviders::Mock` (no network); a real one implements `call(payment) -> PaymentProviders::Result`.
+  Token `tok_decline` is declined, `tok_error` fails, anything else succeeds. Cards or card data are never accepted:
+  `payment_method` is an opaque token and is filtered from logs.
+- Every attempt writes `PaymentLog` rows (`attempt_started`, `provider_succeeded|declined|error`, `replayed`); details hold a
+  provider reference or reason code only, an exception is recorded by class name, never by message.
 
 ## Rate limiting
 - **Decided:** Rails' built-in `rate_limit` (no gem), concern `RateLimiting`, counters in `Rails.cache` (Redis), fixed
@@ -157,3 +203,4 @@ request params, new response fields (clients must ignore unknown fields).
 - 2026-12-11: secure by default decided (global bearer `security`, `security: []` for public, auth guard spec); token scheme and authorization library still open.
 - 2026-12-11: authentication decided: revocable API keys per service (`ApiClient`/`ApiKey`), managed via rake tasks; authorization decided: Pundit with scope checks; error shape decided; string ids proposed; first endpoint `GET /api/v1/me`.
 - 2026-12-12: rate limiting decided (three tiers, built-in `rate_limit`, Redis cache store, 429 + `Retry-After`); `/health` result cached for 5s.
+- 2026-12-12: payments (mock provider): idempotency keys (24h, per client), client-owned resources, pagination decided, plain Ruby serializers decided, money as minor units, 402/409/502 status codes, error context fields.

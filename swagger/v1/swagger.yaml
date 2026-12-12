@@ -48,6 +48,281 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error"
+  "/api/v1/payments/{payment_id}/logs":
+    parameters:
+    - name: payment_id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      summary: Lists the log of a payment
+      x-lifecycle: draft
+      tags:
+      - Payments
+      description: Everything that happened to the payment (attempts, provider outcomes,
+        replays), oldest first. Requires scope `payments:read`; logs of other clients'
+        payments are not visible (404).
+      parameters:
+      - name: page[number]
+        in: query
+        required: false
+        description: Default 1
+        schema:
+          type: integer
+      - name: page[size]
+        in: query
+        required: false
+        description: Default 25, maximum 100 (larger values are capped)
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/payment_log"
+                  meta:
+                    "$ref": "#/components/schemas/pagination_meta"
+        '401':
+          description: missing or invalid token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '403':
+          description: the client lacks the payments:read scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '404':
+          description: no such payment for this client (including payments of other
+            clients)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '429':
+          description: rate limit exceeded
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+  "/api/v1/payments":
+    post:
+      summary: Sends a payment to the payment provider (mock)
+      x-lifecycle: draft
+      tags:
+      - Payments
+      description: 'Creates a payment at the provider. Requires scope `payments:write`
+        and an `Idempotency-Key` header (1-255 characters), unique per client for
+        24 hours. Repeating a request with the same key and parameters after a success
+        returns the stored response (same status and body) with `Idempotent-Replayed:
+        true` and does not charge again. A declined or failed attempt is not cached:
+        the same key can be retried. The same key with different parameters is rejected
+        (422), and while the first request is still running the answer is 409. The
+        mock provider declines the token `tok_decline` and fails on `tok_error`; every
+        other token succeeds.'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: payment succeeded
+          headers:
+            Location:
+              type: string
+              description: URL of the created payment
+            Idempotent-Replayed:
+              type: string
+              required: false
+              description: "`true` when this is the stored response of an earlier
+                request with the same Idempotency-Key"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/payment"
+        '400':
+          description: Idempotency-Key header missing or longer than 255 characters
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '401':
+          description: missing or invalid token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '402':
+          description: the provider declined the payment
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '403':
+          description: the client lacks the payments:write scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '409':
+          description: a request with the same Idempotency-Key is still being processed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '422':
+          description: validation failed, or the Idempotency-Key was already used
+            with different parameters
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '429':
+          description: rate limit exceeded
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '502':
+          description: the provider failed; the same key can be retried
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/payment_request"
+        required: true
+    get:
+      summary: Lists the calling client's payments
+      x-lifecycle: draft
+      tags:
+      - Payments
+      description: Newest first. Only payments of the calling client are returned.
+        Requires scope `payments:read`.
+      parameters:
+      - name: page[number]
+        in: query
+        required: false
+        description: Default 1
+        schema:
+          type: integer
+      - name: page[size]
+        in: query
+        required: false
+        description: Default 25, maximum 100 (larger values are capped)
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: payments of the calling client
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                - meta
+                properties:
+                  data:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/payment"
+                  meta:
+                    "$ref": "#/components/schemas/pagination_meta"
+        '401':
+          description: missing or invalid token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '403':
+          description: the client lacks the payments:read scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '429':
+          description: rate limit exceeded
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+  "/api/v1/payments/{id}":
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    get:
+      summary: Shows one of the calling client's payments
+      x-lifecycle: draft
+      tags:
+      - Payments
+      description: Requires scope `payments:read`. A payment of another client is
+        reported as 404.
+      responses:
+        '200':
+          description: payment found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/payment"
+        '401':
+          description: missing or invalid token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '403':
+          description: the client lacks the payments:read scope
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '404':
+          description: no such payment for this client (including payments of other
+            clients)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '429':
+          description: rate limit exceeded
+          headers:
+            Retry-After:
+              "$ref": "#/components/headers/retry_after"
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
   "/health":
     get:
       summary: Readiness check (database and Redis)
@@ -111,6 +386,9 @@ components:
             message:
               type: string
               description: Human-readable, may change
+            payment_id:
+              type: string
+              description: Set on payment errors once a payment record exists
             details:
               type: array
               items:
@@ -120,6 +398,109 @@ components:
                     type: string
                   message:
                     type: string
+    pagination_meta:
+      type: object
+      required:
+      - page
+      - size
+      - total
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+    payment_request:
+      type: object
+      required:
+      - amount
+      - currency
+      - payment_method
+      properties:
+        amount:
+          type: integer
+          minimum: 1
+          description: Minor units (cents)
+          example: 2500
+        currency:
+          type: string
+          enum:
+          - EUR
+          - USD
+          - GBP
+        payment_method:
+          type: string
+          description: Opaque provider token; never card data
+          example: tok_visa
+        description:
+          type: string
+          maxLength: 255
+    payment:
+      type: object
+      required:
+      - id
+      - status
+      - amount
+      - currency
+      - created_at
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+          - processing
+          - succeeded
+          - failed
+        amount:
+          type: integer
+          description: Minor units (cents)
+        currency:
+          type: string
+          enum:
+          - EUR
+          - USD
+          - GBP
+        description:
+          type: string
+          nullable: true
+        provider_reference:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+    payment_log:
+      type: object
+      required:
+      - id
+      - payment_id
+      - event
+      - attempt
+      - detail
+      - created_at
+      properties:
+        id:
+          type: string
+        payment_id:
+          type: string
+        event:
+          type: string
+          enum:
+          - attempt_started
+          - provider_succeeded
+          - provider_declined
+          - provider_error
+          - replayed
+        attempt:
+          type: integer
+        detail:
+          type: object
+          description: Provider reference or reason code; never secrets
+        created_at:
+          type: string
+          format: date-time
     health:
       type: object
       required:

@@ -7,6 +7,9 @@ Rails.application.routes.draw do
   namespace :api do
     namespace :v1 do
       get "me" => "me#show"
+      resources :payments, only: %i[index show create] do
+        resources :logs, only: :index, controller: "payment_logs"
+      end
     end
   end
 
