@@ -49,4 +49,5 @@ end
 group :test do
   gem "webmock"
   gem "shoulda-matchers"
+  gem "simplecov", require: false # coverage report + floor, see docs/testing.md
 end

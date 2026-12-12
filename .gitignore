@@ -36,3 +36,6 @@
 *.pfx
 *.jks
 /config/secrets.yml
+
+# SimpleCov report
+/coverage/

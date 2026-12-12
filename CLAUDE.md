@@ -32,7 +32,7 @@ Never commit `config/master.key`, `.env*` files or credentials.
 ## Commands
 
 ```bash
-bundle exec rspec                         # full suite (must pass before every commit)
+bundle exec rspec                         # full suite (must pass before every commit); also checks the coverage floor
 bundle exec rspec spec/requests/foo_spec.rb:42   # single example
 bundle exec rubocop -A                    # lint + autocorrect (omit -A to only report)
 bundle exec brakeman -q --no-pager        # security static analysis
@@ -47,7 +47,8 @@ NAME=svc SCOPES=a:read bin/rails api_clients:create   # service credentials: als
 
 ## Definition of done (every change, no exceptions)
 
-1. Tests written **first or alongside**; `bundle exec rspec` green.
+1. Tests written **first or alongside**; `bundle exec rspec` green, coverage at or above the committed floor
+   (`.simplecov`, see `docs/testing.md`; raise it when coverage grows, never lower it silently).
 2. `bundle exec rubocop` clean. Fix offenses; never add `rubocop:disable` or edit `.rubocop.yml`
    to silence something without saying why in the PR.
 3. `bundle exec brakeman` shows no new warnings. Do not blindly ignore; if a warning is a false
@@ -116,6 +117,7 @@ Keys, `.env*`, `config/secrets.yml` and local settings must never reach git. Lay
 - Test behaviour (status, body, side effects), not implementation. Cover the unhappy paths:
   401/403/404/422 and validation errors, not only 2xx.
 - No real network calls; stub with WebMock. Tests must not depend on order or on seed data.
+- Test-specific decisions (coverage floor, cache/rate-limit handling in tests): **[docs/testing.md](docs/testing.md)**.
 
 ## API conventions
 
