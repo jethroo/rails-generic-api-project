@@ -23,7 +23,7 @@ The app itself is deliberately small. The point is the setup around it.
 
 Ruby 3.3 · Rails 8.1 (API mode) · PostgreSQL 17 · **Redis** with Sidekiq and the Redis cache store
 (deliberately no Solid Queue/Cache/Cable) · RSpec + FactoryBot · OpenAPI via rswag ·
-RuboCop, Brakeman, bundler-audit.
+RuboCop, Brakeman, bundler-audit, SimpleCov (coverage floor).
 
 ## Getting started
 
@@ -33,7 +33,7 @@ instructions: [`.devcontainer/README.md`](.devcontainer/README.md).
 
 ```bash
 bin/install_git_hooks          # once per clone: enables the pre-commit secret check (bin/setup does it too)
-bundle exec rspec              # run the specs
+bundle exec rspec              # run the specs; also enforces the coverage floor (report: coverage/index.html)
 bin/ci                         # everything CI runs: specs, swagger freshness, rubocop, bundler-audit, brakeman
 ```
 
@@ -44,10 +44,28 @@ from the host through the forwarded port:
 bin/rails server -e development -b 0.0.0.0
 ```
 
-API docs are served at `/api-docs` (outside production); the committed spec is `swagger/v1/swagger.yaml`.
-When opened via `localhost`/`127.0.0.1`, the served spec points its server at `http://<that host:port>` so
-"Try it out" works over plain http; on any other host the committed `https://{defaultHost}` server is kept.
-`bin/api_docs` regenerates the spec if stale and starts the server with the right bind address.
+### API docs (Swagger UI)
+
+Once the server is running (`bin/api_docs`, or the `bin/rails server` command above; the devcontainer publishes port 3000
+on `127.0.0.1`), the docs are here:
+
+| What | URL |
+|------|-----|
+| Swagger UI | <http://localhost:3000/api-docs/index.html> |
+| Raw OpenAPI document | <http://localhost:3000/api-docs/v1/swagger.yaml> |
+
+- They are served **outside production only**. The document behind them is the committed `swagger/v1/swagger.yaml`,
+  generated from the request specs with `bundle exec rake rswag:specs:swaggerize` and never edited by hand.
+  `bin/api_docs` regenerates it when it is stale and then starts the server; `bin/check_swagger_current` fails when it is stale.
+- "Try it out" works over plain http: when the docs are opened via `localhost`/`127.0.0.1`, the served spec points its
+  server at `http://<that host:port>`; on any other host the committed `https://{defaultHost}` server is kept.
+- Everything except the unauthenticated operational endpoint (`GET /health`) needs a bearer token. Create a service client
+  and issue a key, then click **Authorize** in Swagger UI and paste the token (without `Bearer `):
+
+  ```bash
+  NAME=demo SCOPES=payments:read,payments:write bin/rails api_clients:create
+  CLIENT=demo bin/rails api_keys:issue      # the token is shown once
+  ```
 
 ## Working with Claude Code
 
@@ -56,7 +74,9 @@ Start `claude` in the container. It reads `CLAUDE.md` automatically. The workflo
 - explore existing code and conventions first, propose a plan for anything non-trivial and wait for agreement;
 - write tests alongside code, then run the full set of gates and report real results;
 - update the OpenAPI document and `docs/api_conventions.md` in the same change;
-- ask before adding gems, touching CI/devcontainer files, or running anything destructive.
+- ask before adding gems, touching CI/devcontainer files, or running anything destructive;
+- check the live git state before talking about commits or branches (a hook prints `git status` on every prompt);
+- run the routine quality gates through a read-only `quality-gates` subagent on Haiku (a trial, see `CLAUDE.md`).
 
 Project commands (skills):
 
@@ -83,19 +103,48 @@ secret scan and network egress limits are possible next steps.
 ## Repository map
 
 ```
-CLAUDE.md                 rules for Claude and developers (start here)
-docs/api_conventions.md   living API conventions, lifecycle and versioning rules
-.claude/                  hooks (db and secrets guards), skills, shared settings
-.githooks/                versioned git hooks (pre-commit secret check)
-.devcontainer/            containerized dev environment (app, postgres, redis)
-bin/                      ci, swagger freshness check, secret check, hook installer
-spec/                     RSpec (request specs double as OpenAPI source)
-swagger/v1/               generated OpenAPI document (committed)
+CLAUDE.md                  rules for Claude and developers (start here)
+docs/
+  api_conventions.md       living API conventions: auth, errors, idempotency, rate limiting, lifecycle, versioning
+  testing.md               test decisions: coverage floor, cache and rate limits in tests
+app/
+  controllers/             api/v1/ (versioned endpoints), health_controller (operational),
+                           concerns/ (authentication, rate limiting, error rendering, pagination)
+  models/                  ApiClient, ApiKey, Payment, PaymentLog
+  policies/                Pundit policies, deny by default (scope checks and ownership)
+  serializers/             explicit JSON representations (no `render json: record`)
+  services/                plain Ruby objects with one public `call`: api_keys/, payments/,
+                           payment_providers/ (mock), health_check
+config/                    routes, initializers (Sidekiq, rswag), environment settings (Redis cache store)
+db/                        migrations and the generated schema.rb (never edited by hand)
+lib/tasks/                 backend-only credential management (api_clients:*, api_keys:*)
+spec/                      RSpec: requests/ (double as OpenAPI source), models/, policies/, services/,
+                           factories/, support/
+swagger/v1/                generated OpenAPI document (committed)
+bin/                       ci, api_docs, swagger freshness check, secret check, hook installer, setup
+.simplecov                 coverage configuration and the committed coverage floor
+.claude/                   agents (quality-gates), hooks (db, secrets, git status; each with a self-test),
+                           skills, scripts, shared settings
+.githooks/                 versioned git hooks (pre-commit secret check)
+.github/                   CI workflow and Dependabot
+.devcontainer/             containerized dev environment (app, postgres, redis)
 ```
 
 ## Status
 
-Scaffold, tooling, guardrails, the `add-api-endpoint` skill and the first (operational) endpoint `GET /health` are in place. Not done yet: first migration/model, authentication,
-the oasdiff contract check (`bin/api_contract_check`), and agentic
+In place:
+- **Setup and guardrails:** devcontainer, hooks, CI, quality gates with a committed coverage floor, the
+  `add-api-endpoint` skill, and a `quality-gates` subagent (Haiku) that is being trialled.
+- **Authentication and authorization:** services authenticate with revocable API keys (managed by rake tasks), Pundit
+  policies deny by default and check scopes and ownership.
+- **Endpoints (all documented operations are `draft`):** `GET /up` and `GET /health` (operational; `/health` is rate limited and cached for 5 seconds),
+  `GET /api/v1/me`, and payments against a mock provider: `POST /api/v1/payments` (idempotent per client and
+  `Idempotency-Key`, keys valid for 24 hours), `GET /api/v1/payments`, `GET /api/v1/payments/:id` and
+  `GET /api/v1/payments/:payment_id/logs`. Every client sees only its own payments and logs.
+- **Rate limiting:** three tiers (public per IP, authenticated per client, failed authentications per IP), see
+  [API conventions](docs/api_conventions.md).
+
+Not done yet: the oasdiff contract check (`bin/api_contract_check`), exposing the API docs in production, and agentic
 workflows (for example a review or implementation agent running under the same guardrails).
-Open decisions are tracked at the end of `CLAUDE.md` and in `docs/api_conventions.md`.
+Open decisions (filtering and sorting of list endpoints, external skills and plugins, which model for which task, an
+OAuth2 token endpoint) are tracked at the end of `CLAUDE.md` and in `docs/api_conventions.md`.
