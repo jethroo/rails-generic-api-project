@@ -35,6 +35,11 @@ operations as draft. The global `security: [bearerAuth]` applies automatically, 
 `let(:Authorization) { auth_header_for(create(:api_client, scopes: %w[widgets:read])) }` (helper in `spec/support/authentication_helpers.rb`)
 and includes a 401 example with `let(:Authorization) { nil }`, plus a 403 example (client without the scope) wherever the policy can deny.
 A public operation sets `operation: { "x-lifecycle": "draft", security: [] }`.
+**Every operation also documents a 429** (rate limit): `schema "$ref" => "#/components/schemas/error"`, `header "Retry-After", { "$ref" =>
+"#/components/headers/retry_after" }`, and a `before { exhaust_client_rate_limit(client) }` (helper in `spec/support/rate_limit_helpers.rb`;
+for a public operation send `RateLimiting::PUBLIC_LIMIT` requests instead). Anything list-shaped documents `page[number]` / `page[size]` and
+returns `{ data, meta }` (concern `Paginatable`, see the conventions). A `POST` with side effects that must not repeat takes an
+`Idempotency-Key` header (see "Idempotency" in the conventions; `Payments::Create` is the reference implementation).
 
 ```ruby
 require "swagger_helper"
@@ -76,7 +81,7 @@ Note: `tags`, `produces`, `description` are methods inside the block; only `oper
 ## 4. Implement
 - Route in `config/routes.rb` inside `namespace :api { namespace :v1 { ... } }`.
 - Controller in `app/controllers/api/v1/`, thin: authenticate (inherited, **never** `skip_before_action :authenticate!` without the
-  user's explicit agreement; a public route also goes into `RouteInventory::PUBLIC_API_PATHS`), authorize (`authorize record` with a policy in `app/policies/` inheriting `ApplicationPolicy`, which denies by default; add a policy spec), strong params (never `permit!`), call a model or
+  user's explicit agreement; a public route calls `public_rate_limit` and goes into `RouteInventory::PUBLIC_API_PATHS`), authorize (for client-owned resources `authorize Model, :action?` first, then load through `policy_scope(Model).find` so another client's record is a 404; `authorize record` with a policy in `app/policies/` inheriting `ApplicationPolicy`, which denies by default; add a policy spec), strong params (never `permit!`), call a model or
   `app/services/` object (`call`), render explicitly (no `render json: record`). Errors go through the shared error shape.
 - DB constraints and indexes belong in migrations, not only validations. Add unit specs for services/models.
 
@@ -90,7 +95,8 @@ If you introduced or changed a convention (naming, error body, pagination, auth,
 
 ## 7. Gates (run them, report real results)
 `bundle exec rspec` (includes `authentication_guard_spec`: it must stay green without widening its allowlists) · `bundle exec rubocop` · `bin/brakeman -q --no-pager` · `bin/check_swagger_current`
-(plus `bin/api_contract_check` once it exists). Fix failures; do not silence cops or Brakeman warnings to get green.
+(plus `bin/api_contract_check` once it exists). `rspec` also enforces the coverage floor in `.simplecov` (raise it when coverage grew, see
+`docs/testing.md`); the routine run can go through the `quality-gates` subagent (see `CLAUDE.md`). Fix failures; do not silence cops or Brakeman warnings to get green.
 
 ## 8. Report
 Summarize: endpoint(s) added, files touched, gate results, open questions. State that the operation is `draft`; promoting it to

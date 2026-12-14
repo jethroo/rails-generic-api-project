@@ -7,10 +7,10 @@ Add a short "why" so later changes can be judged against the reason.
 ## Versioning & URLs
 - **Decided:** every endpoint is versioned in the path: `/api/v1/...`. Breaking changes → new version, never in place.
 - **Decided:** *operational* endpoints are the only exception to versioning. They serve infrastructure (load balancers,
-  orchestrators, monitoring), not API consumers, and live at the root, unversioned: `GET /health`. They are documented in
+  orchestrators, monitoring), not API consumers, and live at the root, unversioned: `GET /up` and `GET /health`. They are documented in
   OpenAPI under the tag `Operational` (with `security: []`), take no authentication and never expose internals. Anything a client
   consumes is versioned, no exception.
-- **Proposed:** plural, lowercase, snake_case resource names: `/api/v1/purchase_orders/:id`.
+- **Decided:** plural, lowercase, snake_case resource names: `/api/v1/purchase_orders/:id` (in use: `/api/v1/payments`).
 - Non-CRUD actions are modelled as sub-resources or member routes (`POST /orders/:id/cancellation`).
 
 ## Operational endpoints
@@ -25,7 +25,7 @@ the dependencies are probed at most once per window however many callers ask; re
 readiness check means adding it to `HealthCheck` and to the `health` schema in `spec/swagger_helper.rb`.
 
 ## Format
-- **Proposed:** JSON only; `Content-Type: application/json`. Keys are `snake_case`.
+- **Decided:** JSON only; `Content-Type: application/json`. Keys are `snake_case`.
 - Timestamps ISO 8601 UTC (`2026-12-11T09:00:00Z`). IDs are opaque (treat as strings in docs).
 - No root-key wrapping for single resources; collections are wrapped (`{ "data": [...], "meta": {...} }`).
 - **Decided: plain Ruby serializers** in `app/serializers/` (`FooSerializer.call(record) -> Hash`), no gem. Why: explicit,
@@ -60,7 +60,7 @@ readiness check means adding it to `HealthCheck` and to the `health` schema in `
 - Never leak stack traces or internal class names. Rescue centrally in `ApplicationController`.
 - **Decided:** an error may carry extra machine-readable context next to `code`/`message`, e.g. `payment_id` on payment
   errors (`render_error(..., payment_id: ...)`). Every `ActiveRecord::RecordNotFound` is a `404 not_found`.
-- **Proposed:** ids are strings in JSON (`"id": "42"`), so the database key type can change without breaking clients.
+- **Decided:** ids are strings in JSON (`"id": "42"`), so the database key type can change without breaking clients.
 
 ## Pagination, filtering, sorting
 - **Decided: pagination** (concern `Paginatable`): `?page[number]=1&page[size]=25`; size defaults to 25 and is capped at
@@ -204,3 +204,4 @@ request params, new response fields (clients must ignore unknown fields).
 - 2026-12-11: authentication decided: revocable API keys per service (`ApiClient`/`ApiKey`), managed via rake tasks; authorization decided: Pundit with scope checks; error shape decided; string ids proposed; first endpoint `GET /api/v1/me`.
 - 2026-12-12: rate limiting decided (three tiers, built-in `rate_limit`, Redis cache store, 429 + `Retry-After`); `/health` result cached for 5s.
 - 2026-12-12: payments (mock provider): idempotency keys (24h, per client), client-owned resources, pagination decided, plain Ruby serializers decided, money as minor units, 402/409/502 status codes, error context fields.
+- 2026-12-14: conventions in use by the payments endpoints promoted from proposed to decided (plural snake_case resources, JSON/snake_case keys, string ids).
